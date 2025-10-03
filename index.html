@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Relation Matrix Visualizer</title>
+  <style>
+    :root{
+      --bg:#071126;--card:#0f1b2e;--accent:#00e6c3;--accent2:#6b7cff;--muted:#9fb0d6;--glass:rgba(255,255,255,0.04);
+      --glass-2:rgba(255,255,255,0.02); --danger:#ff6b6b;
+      font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:#021026;color:#e6f0ff}
+    .wrap{max-width:1150px;margin:28px auto;padding:22px;display:grid;grid-template-columns:380px 1fr;gap:20px}
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    h1{margin:0;font-size:20px}
+    .muted{color:var(--muted);font-size:13px;margin-top:6px}
+    label{display:block;font-size:13px;margin:12px 0 6px;color:var(--muted)}
+    input[type=text], textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:var(--glass);color:inherit}
+    textarea{min-height:70px;resize:vertical}
+    button{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;color:#021026;padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:var(--glass);border:1px solid rgba(255,255,255,0.03);margin:4px}
+    .matrix-wrap{overflow:auto;margin-top:14px;padding:8px}
+    table.matrix{border-collapse:collapse;margin:8px;font-family:monospace}
+    table.matrix th, table.matrix td{width:36px;height:36px;text-align:center;border:1px solid rgba(255,255,255,0.03);}
+    td.cell{cursor:pointer}
+    td.cell.on{background:rgba(0,230,195,0.2)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h1>Relation Matrix Visualizer</h1>
+      <div class="muted">Interactive tool for relation properties. You can enter pairs as text or click cells.</div>
+
+      <label>Elements (comma separated)</label>
+      <input id="elementsInput" type="text" value="a,b,c,d" />
+
+      <label>Relations (pairs like a,b or (a,b), one per line)</label>
+      <textarea id="relationsInput">(a,a)
+(a,b)
+(c,d)</textarea>
+
+      <div style="margin-top:12px">
+        <button id="genBtn">Generate</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+
+      <label style="margin-top:12px">Adjacency Matrix (click cell to toggle)</label>
+      <div class="matrix-wrap panel" id="matrixWrap"></div>
+
+      <label style="margin-top:12px">Relation Properties</label>
+      <div id="relationProps" style="font-size:14px;color:#fff"></div>
+    </div>
+
+    <div class="panel">
+      <svg id="viz" viewBox="0 0 800 500" style="width:100%;height:100%"></svg>
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let elements=[], adj=[];
+
+function setElementsFromInput(){
+  const raw = $('elementsInput').value.trim();
+  elements = raw? raw.split(',').map(s=>s.trim()).filter(s=>s):[];
+  adj = Array.from({length:elements.length},()=>Array(elements.length).fill(0));
+
+  // Parse relations text
+  const relText = $('relationsInput').value.trim();
+  if(relText){
+    const lines = relText.split(/\n+/);
+    lines.forEach(line=>{
+      const clean=line.replace(/[()]/g,'').trim();
+      if(!clean) return;
+      const parts=clean.split(',').map(s=>s.trim());
+      if(parts.length===2){
+        const i=elements.indexOf(parts[0]);
+        const j=elements.indexOf(parts[1]);
+        if(i>=0 && j>=0) adj[i][j]=1;
+      }
+    });
+  }
+  renderAll();
+}
+
+function renderMatrix(){
+  const wrap=$('matrixWrap'); wrap.innerHTML='';
+  if(elements.length===0){wrap.innerHTML='<div>No elements</div>';return;}
+  const tbl=document.createElement('table'); tbl.className='matrix';
+  const trh=document.createElement('tr'); trh.appendChild(document.createElement('th'));
+  elements.forEach(e=>{const th=document.createElement('th'); th.textContent=e; trh.appendChild(th)});
+  tbl.appendChild(trh);
+  elements.forEach((row,i)=>{
+    const tr=document.createElement('tr'); const th=document.createElement('th'); th.textContent=row; tr.appendChild(th);
+    elements.forEach((col,j)=>{
+      const td=document.createElement('td'); td.className='cell '+(adj[i][j]?'on':''); td.textContent=adj[i][j];
+      td.onclick=()=>{adj[i][j]=adj[i][j]?0:1; renderAll();};
+      tr.appendChild(td);
+    });
+    tbl.appendChild(tr);
+  });
+  wrap.appendChild(tbl);
+}
+
+function renderSVG(){
+  const svg=$('viz'); svg.innerHTML='';
+  const n=elements.length; if(n===0) return;
+  const cx=400, cy=250, r=180;
+  const pos=elements.map((_,i)=>({x:cx+Math.cos(2*Math.PI*i/n)*r,y:cy+Math.sin(2*Math.PI*i/n)*r}));
+  // edges
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(adj[i][j]){
+    if(i===j){ // self-loop
+      const loop=document.createElementNS("http://www.w3.org/2000/svg","circle");
+      loop.setAttribute("cx",pos[i].x+25); loop.setAttribute("cy",pos[i].y-25);
+      loop.setAttribute("r",15); loop.setAttribute("stroke","#ff9800"); loop.setAttribute("fill","none");
+      svg.appendChild(loop);
+    }else{
+      const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",pos[i].x); line.setAttribute("y1",pos[i].y);
+      line.setAttribute("x2",pos[j].x); line.setAttribute("y2",pos[j].y);
+      line.setAttribute("stroke","#6b7cff"); svg.appendChild(line);
+    }
+  }
+  // nodes
+  pos.forEach((p,i)=>{
+    const c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",p.x); c.setAttribute("cy",p.y); c.setAttribute("r",20);
+    c.setAttribute("fill","#0f1b2e"); c.setAttribute("stroke","#00e6c3");
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",p.x); t.setAttribute("y",p.y+5); t.setAttribute("fill","#fff"); t.setAttribute("text-anchor","middle"); t.textContent=elements[i];
+    svg.appendChild(c); svg.appendChild(t);
+  });
+}
+
+// --- Properties ---
+function checkProperties(){
+  const n=elements.length;
+  let reflexive=true, irreflexive=true, symmetric=true, antisym=true, trans=true;
+  for(let i=0;i<n;i++){
+    if(adj[i][i]!==1) reflexive=false;
+    if(adj[i][i]!==0) irreflexive=false;
+    for(let j=0;j<n;j++){
+      if(adj[i][j]){
+        if(!adj[j][i]) symmetric=false;
+        if(i!==j && adj[j][i]) antisym=false;
+        for(let k=0;k<n;k++) if(adj[j][k] && !adj[i][k]) trans=false;
+      }
+    }
+  }
+  const equivalence=reflexive&&symmetric&&trans;
+  const partialOrder=reflexive&&antisym&&trans;
+  $('relationProps').innerHTML=`
+    <div class="pill">Reflexive: ${reflexive?'Yes':'No'}</div>
+    <div class="pill">Irreflexive: ${irreflexive?'Yes':'No'}</div>
+    <div class="pill">Symmetric: ${symmetric?'Yes':'No'}</div>
+    <div class="pill">Antisymmetric: ${antisym?'Yes':'No'}</div>
+    <div class="pill">Transitive: ${trans?'Yes':'No'}</div>
+    <div class="pill">Equivalence Relation: ${equivalence?'Yes':'No'}</div>
+    <div class="pill">Partial Order: ${partialOrder?'Yes':'No'}</div>
+  `;
+}
+
+function renderAll(){ renderMatrix(); renderSVG(); checkProperties(); }
+
+$('genBtn').onclick=setElementsFromInput;
+$('clearBtn').onclick=()=>{adj=Array.from({length:elements.length},()=>Array(elements.length).fill(0)); renderAll();};
+setElementsFromInput();
+</script>
+</body>
+</html>
